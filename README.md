@@ -239,13 +239,15 @@ GitHub Copilot:
 
 ## Tests
 
-Tests require a running ClickHouse instance; the suite creates a sample table in the default database, seeds it, and drops it after.
+Tests require a running ClickHouse instance; the suite creates a sample table in the default database, seeds it, and drops it after. `compose.yml` starts one, the same server CI uses:
 
 ```bash
+docker compose up -d --wait
 uv run pytest tests/ -v
+docker compose down
 ```
 
-The harness locates the instance through `MCP_TEST_CLICKHOUSE_DSN`, falling back to `http://admin:password123@localhost:8123/default`. Set it to point tests at another server without touching your production `MCP_CLICKHOUSE_DSN`.
+The harness locates the instance through `MCP_TEST_CLICKHOUSE_DSN`, falling back to `http://admin:password123@localhost:8123/default` — the compose server. Set it to point tests at another server without touching your production `MCP_CLICKHOUSE_DSN`.
 
 The suite configures two profiles on that one instance — a read-only `default` and a write-enabled `writable` — so both halves of the write gate are exercised: `run_command` is advertised because a profile opts in, and is still refused against the profile that does not.
 
