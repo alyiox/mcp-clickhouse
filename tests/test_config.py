@@ -33,6 +33,7 @@ _ALL_FLAT_KEYS = [
     "MCP_CLICKHOUSE_QUERY_COMMAND_TIMEOUT_SECONDS",
     "MCP_CLICKHOUSE_ALLOW_WRITE",
     "MCP_CLICKHOUSE_WRITE_COMMAND_TIMEOUT_SECONDS",
+    "MCP_CLICKHOUSE_DISABLED",
 ]
 
 
@@ -480,6 +481,76 @@ class TestSpecialCharCredentials:
     def test_https_sets_secure(self) -> None:
         kwargs = self._get_client_kwargs("https://user:pass@host:8443/db")
         assert kwargs.get("secure") is True
+
+
+# -- Disabled profiles ---------------------------------------------------------
+
+
+class TestDisabled:
+    def test_disabled_profile_is_dropped(self) -> None:
+        with _env(
+            {
+                "MCP_CLICKHOUSE_DSN": "http://localhost:8123",
+                "MCP_CLICKHOUSE_PROFILES_WH_DSN": "http://wh:8123",
+                "MCP_CLICKHOUSE_PROFILES_WH_DISABLED": "true",
+            }
+        ):
+            names = [p["name"] for p in _profile_dicts(get_profiles())]
+            assert names == [DEFAULT_PROFILE_NAME]
+            with pytest.raises(ValueError, match="'wh' was not found") as exc_info:
+                get_client("wh")
+            assert "Available profiles: default" in str(exc_info.value)
+
+    @pytest.mark.parametrize("raw", ["false", "0", "sure"])
+    def test_false_or_unparseable_keeps_profile(self, raw: str) -> None:
+        with _env(
+            {
+                "MCP_CLICKHOUSE_PROFILES_WH_DSN": "http://wh:8123",
+                "MCP_CLICKHOUSE_PROFILES_WH_DISABLED": raw,
+            }
+        ):
+            assert [p["name"] for p in _profile_dicts(get_profiles())] == ["wh"]
+
+    def test_disabled_writer_does_not_advertise_run_command(self) -> None:
+        with _env(
+            {
+                "MCP_CLICKHOUSE_DSN": "http://localhost:8123",
+                "MCP_CLICKHOUSE_PROFILES_WRITER_DSN": "http://wh:8123",
+                "MCP_CLICKHOUSE_PROFILES_WRITER_ALLOW_WRITE": "true",
+                "MCP_CLICKHOUSE_PROFILES_WRITER_DISABLED": "true",
+            }
+        ):
+            assert any_profile_allows_write() is False
+
+    def test_disabling_every_profile_leaves_none(self) -> None:
+        # No silent fallback to the localhost default.
+        with _env({"MCP_CLICKHOUSE_DISABLED": "true"}):
+            assert get_profiles() == []
+            with pytest.raises(ValueError, match=r"Available profiles: \(none\)"):
+                get_client()
+
+    def test_env_re_enables_a_profile_disabled_in_file(self, tmp_path: Path) -> None:
+        config_path = tmp_path / "config.json"
+        config_path.write_text(
+            json.dumps(
+                {
+                    "profiles": {
+                        "default": {"dsn": "http://localhost:8123"},
+                        "warehouse": {"dsn": "http://wh:8123", "disabled": True},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        with patch(
+            "mcp_clickhousex.config._user_config_path", return_value=config_path
+        ):
+            with _env({}):
+                names = sorted(p["name"] for p in _profile_dicts(get_profiles()))
+                assert names == [DEFAULT_PROFILE_NAME]
+            with _env({"MCP_CLICKHOUSE_PROFILES_WAREHOUSE_DISABLED": "false"}):
+                names = sorted(p["name"] for p in _profile_dicts(get_profiles()))
+                assert names == [DEFAULT_PROFILE_NAME, "warehouse"]
 
 
 # -- Write opt-in --------------------------------------------------------------

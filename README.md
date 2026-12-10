@@ -53,8 +53,9 @@ Each setting has one field name, spelled three ways — `MCP_CLICKHOUSE_<FIELD>`
 | `SNAPSHOT_COMMAND_TIMEOUT_SECONDS` | 120 | 300 |
 | `ALLOW_WRITE` | `false` | — |
 | `WRITE_COMMAND_TIMEOUT_SECONDS` | 60 | 600 |
+| `DISABLED` | `false` | — |
 
-Caps are per profile. A value above its ceiling is clamped at startup; a value that is not an integer falls back to the default, and a value that is not a boolean leaves `ALLOW_WRITE` off.
+Caps are per profile. A value above its ceiling is clamped at startup; a value that is not an integer falls back to the default, and a value that is not a boolean leaves `ALLOW_WRITE` and `DISABLED` off.
 
 **Single connection:** flat environment variables are the shortest path.
 
@@ -108,6 +109,8 @@ export MCP_CLICKHOUSE_WRITE_COMMAND_TIMEOUT_SECONDS="60"
 ```
 
 Nothing stops one profile from both reading and writing, but a separate write-enabled profile is the shape worth copying: it gives the writes their own DSN, so the credentials behind them can be scoped to what they actually need while the read profiles stay on a login whose grants stop at `SELECT`.
+
+**Parking a profile:** set `"disabled": true` to switch a profile off without deleting it. A disabled profile is dropped as if it were never configured: it is absent from `list_profiles`, calls that name it fail, and a disabled write-enabled profile no longer causes `run_command` to be advertised. The flag merges per field like any other, so `MCP_CLICKHOUSE_PROFILES_<NAME>_DISABLED=false` turns a profile disabled in `config.json` back on. Disabling every profile leaves none: the server does not fall back to the localhost default.
 
 Profile names are case-insensitive letters and digits, optionally joined by single hyphens (`eu-west`); no underscores, since the structured env form splits on `_` (`MCP_CLICKHOUSE_PROFILES_WAREHOUSE_DSN` is profile `warehouse`, field `DSN`). Bash `export` and PowerShell `$env:` refuse a hyphenated env name; an MCP host's `env` block, `env 'NAME=…' cmd` or `${env:NAME}` sets it. A name that breaks the rule is skipped, as is a `config.json` that is missing, unreadable, or not shaped `{"profiles": {…}}`; the server starts on whatever sources remain rather than failing.
 

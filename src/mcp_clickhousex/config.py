@@ -14,6 +14,7 @@ Structured (named profiles)::
     MCP_CLICKHOUSE_PROFILES_<NAME>_SNAPSHOT_COMMAND_TIMEOUT_SECONDS=120
     MCP_CLICKHOUSE_PROFILES_<NAME>_ALLOW_WRITE=false
     MCP_CLICKHOUSE_PROFILES_<NAME>_WRITE_COMMAND_TIMEOUT_SECONDS=60
+    MCP_CLICKHOUSE_PROFILES_<NAME>_DISABLED=false
 
 Flat (default profile only, backward compatible)::
 
@@ -25,8 +26,11 @@ Flat (default profile only, backward compatible)::
     MCP_CLICKHOUSE_SNAPSHOT_COMMAND_TIMEOUT_SECONDS=120
     MCP_CLICKHOUSE_ALLOW_WRITE=false
     MCP_CLICKHOUSE_WRITE_COMMAND_TIMEOUT_SECONDS=60
+    MCP_CLICKHOUSE_DISABLED=false
 
 Flat vars always win over structured vars for the default profile.
+A profile whose merged ``disabled`` is true is dropped, as if it were
+never configured.
 Profile names are case-insensitive, alphanumeric and may contain single
 hyphens (``eu-west``), but no underscores.
 """
@@ -88,6 +92,7 @@ _FLAT_MAP: dict[str, str] = {
     ),
     "MCP_CLICKHOUSE_ALLOW_WRITE": "allow_write",
     "MCP_CLICKHOUSE_WRITE_COMMAND_TIMEOUT_SECONDS": "write_command_timeout_seconds",
+    "MCP_CLICKHOUSE_DISABLED": "disabled",
 }
 
 _KNOWN_SUFFIXES: tuple[tuple[str, str], ...] = (
@@ -98,6 +103,7 @@ _KNOWN_SUFFIXES: tuple[tuple[str, str], ...] = (
     ("QUERY_MAX_ROWS", "query_max_rows"),
     ("ALLOW_WRITE", "allow_write"),
     ("DESCRIPTION", "description"),
+    ("DISABLED", "disabled"),
     ("DSN", "dsn"),
 )
 
@@ -140,6 +146,7 @@ _JSON_PROFILE_KEYS: tuple[tuple[str, str], ...] = (
     ("snapshot_command_timeout_seconds", "snapshot_command_timeout_seconds"),
     ("allow_write", "allow_write"),
     ("write_command_timeout_seconds", "write_command_timeout_seconds"),
+    ("disabled", "disabled"),
 )
 
 
@@ -299,8 +306,13 @@ def _resolve_profiles() -> _Registry:
     if not merged:
         merged = {DEFAULT_PROFILE_NAME: {"dsn": _DEFAULT_DSN}}
 
+    # Applied after the merge so a later source can flip the flag either way,
+    # and after the localhost fallback so disabling every profile leaves none
+    # rather than quietly pointing the server at a local instance.
     registry = _Registry()
     for name, raw in merged.items():
+        if _parse_bool(raw.get("disabled", "false"), False):
+            continue
         registry.profiles[name] = _materialize(raw)
     return registry
 
@@ -327,7 +339,7 @@ def _lookup(profile: str | None) -> tuple[str, _ProfileData]:
     reg = _get_registry()
     data = reg.profiles.get(name)
     if data is None:
-        available = ", ".join(sorted(reg.profiles))
+        available = ", ".join(sorted(reg.profiles)) or "(none)"
         raise ValueError(
             f"MCP ClickHouse profile '{name}' was not found. "
             f"Available profiles: {available}"
