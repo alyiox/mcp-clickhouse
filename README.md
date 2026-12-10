@@ -109,7 +109,7 @@ export MCP_CLICKHOUSE_WRITE_COMMAND_TIMEOUT_SECONDS="60"
 
 Nothing stops one profile from both reading and writing, but a separate write-enabled profile is the shape worth copying: it gives the writes their own DSN, so the credentials behind them can be scoped to what they actually need while the read profiles stay on a login whose grants stop at `SELECT`.
 
-Profile names are case-insensitive and must be **alphanumeric** — no underscores or hyphens, since the structured env form splits on `_` (`MCP_CLICKHOUSE_PROFILES_WAREHOUSE_DSN` is profile `warehouse`, field `DSN`). A name that breaks the rule is skipped, as is a `config.json` that is missing, unreadable, or not shaped `{"profiles": {…}}`; the server starts on whatever sources remain rather than failing.
+Profile names are case-insensitive letters and digits, optionally joined by single hyphens (`eu-west`); no underscores, since the structured env form splits on `_` (`MCP_CLICKHOUSE_PROFILES_WAREHOUSE_DSN` is profile `warehouse`, field `DSN`). Bash `export` and PowerShell `$env:` refuse a hyphenated env name; an MCP host's `env` block, `env 'NAME=…' cmd` or `${env:NAME}` sets it. A name that breaks the rule is skipped, as is a `config.json` that is missing, unreadable, or not shaped `{"profiles": {…}}`; the server starts on whatever sources remain rather than failing.
 
 **DSN syntax:** `scheme://user:password@host:port/database`. An `https://` or `clickhouses://` scheme enables TLS, and query-string parameters reach the driver (`?connect_timeout=10`) — except `readonly`, which the server always applies last, from the profile's `ALLOW_WRITE`.
 

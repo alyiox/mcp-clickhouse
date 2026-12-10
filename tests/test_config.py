@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -189,6 +190,23 @@ class TestProfileNames:
         names = [p["name"] for p in profiles]
         assert "my_profile" not in names
 
+    def test_hyphen_in_name_loaded(self) -> None:
+        """The field is matched as a suffix, so a hyphen cannot blur the split."""
+        with _env(
+            {
+                "MCP_CLICKHOUSE_PROFILES_EU-WEST_DSN": "http://x:8123",
+                "MCP_CLICKHOUSE_PROFILES_EU-WEST_ALLOW_WRITE": "true",
+            }
+        ):
+            by_name = {p["name"]: p for p in _profile_dicts(get_profiles())}
+        assert by_name["eu-west"]["allow_write"] is True
+
+    @pytest.mark.parametrize("name", ["-WEST", "EU-", "EU--WEST"])
+    def test_malformed_hyphen_in_name_ignored(self, name: str) -> None:
+        with _env({f"MCP_CLICKHOUSE_PROFILES_{name}_DSN": "http://x:8123"}):
+            names = [p["name"] for p in _profile_dicts(get_profiles())]
+        assert name.lower() not in names
+
 
 # -- get_client ----------------------------------------------------------------
 
@@ -348,6 +366,52 @@ class TestUserConfigFile:
                 names = [p["name"] for p in profiles]
                 assert "my_profile" not in names
                 assert "valid" in names
+
+    @pytest.mark.parametrize("name", ["eu-west", "EU-West-2"])
+    def test_hyphenated_profile_name_loaded(self, tmp_path: Path, name: str) -> None:
+        config_path = tmp_path / "mcp-clickhousex" / "config.json"
+        config_path.parent.mkdir(parents=True)
+        config_path.write_text(
+            json.dumps(
+                {"profiles": {name: {"dsn": "http://h:8123", "allow_write": True}}}
+            ),
+            encoding="utf-8",
+        )
+        with patch(
+            "mcp_clickhousex.config._user_config_path", return_value=config_path
+        ):
+            with _env({}):
+                by_name = {p["name"]: p for p in _profile_dicts(get_profiles())}
+        assert by_name[name.lower()]["allow_write"] is True
+
+    def test_env_overrides_hyphenated_profile(self, tmp_path: Path) -> None:
+        config_path = tmp_path / "mcp-clickhousex" / "config.json"
+        config_path.parent.mkdir(parents=True)
+        config_path.write_text(
+            json.dumps({"profiles": {"eu-west": {"dsn": "http://h:8123"}}}),
+            encoding="utf-8",
+        )
+        with patch(
+            "mcp_clickhousex.config._user_config_path", return_value=config_path
+        ):
+            with _env({"MCP_CLICKHOUSE_PROFILES_EU-WEST_ALLOW_WRITE": "true"}):
+                by_name = {p["name"]: p for p in _profile_dicts(get_profiles())}
+        assert by_name["eu-west"]["allow_write"] is True
+
+    @pytest.mark.parametrize("name", ["-west", "eu-", "eu--west"])
+    def test_malformed_hyphenated_name_skipped(self, tmp_path: Path, name: str) -> None:
+        config_path = tmp_path / "mcp-clickhousex" / "config.json"
+        config_path.parent.mkdir(parents=True)
+        config_path.write_text(
+            json.dumps({"profiles": {name: {"dsn": "http://h:8123"}}}),
+            encoding="utf-8",
+        )
+        with patch(
+            "mcp_clickhousex.config._user_config_path", return_value=config_path
+        ):
+            with _env({}):
+                names = [p["name"] for p in _profile_dicts(get_profiles())]
+        assert name not in names
 
 
 # -- Special-character passwords -----------------------------------------------

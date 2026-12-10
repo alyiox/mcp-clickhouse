@@ -27,8 +27,8 @@ Flat (default profile only, backward compatible)::
     MCP_CLICKHOUSE_WRITE_COMMAND_TIMEOUT_SECONDS=60
 
 Flat vars always win over structured vars for the default profile.
-Profile names are case-insensitive and must be alphanumeric (no
-underscores).
+Profile names are case-insensitive, alphanumeric and may contain single
+hyphens (``eu-west``), but no underscores.
 """
 
 from __future__ import annotations
@@ -101,7 +101,9 @@ _KNOWN_SUFFIXES: tuple[tuple[str, str], ...] = (
     ("DSN", "dsn"),
 )
 
-_PROFILE_NAME_RE = re.compile(r"^[A-Za-z0-9]+$")
+# Underscores are out because the structured env form splits on them; a
+# hyphen is safe there, since the field is matched as a suffix from the end.
+_PROFILE_NAME_RE = re.compile(r"^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$")
 
 _TRUE_SPELLINGS = frozenset({"1", "true", "yes", "on"})
 _FALSE_SPELLINGS = frozenset({"0", "false", "no", "off"})
